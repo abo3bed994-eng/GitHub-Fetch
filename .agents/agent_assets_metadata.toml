@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "efbpREbxdBHak4RlKF4zb"
+uri = "file://artifacts/shamstex/electron-build/ShamsTex-Windows.zip"
+type = "unspecified"
+title = "ShamsTex - برنامج Windows"

@@ -117,3 +117,18 @@
     border: 1px solid hsl(var(--gold) / 0.2);
   }
 }
+
+/* Electron: make the top bar draggable like a native title bar */
+.bg-gradient-bar {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+.bg-gradient-bar button,
+.bg-gradient-bar input,
+.bg-gradient-bar select,
+.bg-gradient-bar a,
+.bg-gradient-bar [role="button"],
+.bg-gradient-bar [data-radix-popper-content-wrapper] {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
