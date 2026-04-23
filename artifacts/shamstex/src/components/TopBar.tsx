@@ -513,7 +513,7 @@ export const TopBar = () => {
       </div>
 
       {/* Floating popup with total (positioned under the bar near selected dyehouse) */}
-      {popup && popup.total > 0 && openId !== popup.dyehouseId && (
+      {popup && popup.total > 0 && !dyehousesOpen && (
         <div
           onMouseEnter={() => {
             if (popupTimer.current) window.clearTimeout(popupTimer.current);
