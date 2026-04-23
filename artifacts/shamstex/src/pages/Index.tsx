@@ -2,11 +2,11 @@ import { useState } from "react";
 import { TopBar } from "@/components/TopBar";
 import { DyehouseManager } from "@/components/DyehouseManager";
 import { PresetManager } from "@/components/PresetManager";
-import { Sparkles, Settings2, Layers3 } from "lucide-react";
+import { Settings2, Layers3 } from "lucide-react";
 import { useUIMode } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-type Tab = "dyehouses" | "presets" | "instant";
+type Tab = "dyehouses" | "presets";
 
 const Index = () => {
   const [uiMode] = useUIMode();
@@ -16,7 +16,6 @@ const Index = () => {
   const tabs: { id: Tab; icon: typeof Settings2; t: string; d: string }[] = [
     { id: "dyehouses", icon: Settings2, t: "إدارة المصابغ", d: "أضف المصابغ والمراحل وأسعارها." },
     { id: "presets", icon: Layers3, t: "إنشاء الخامات", d: "اربط كل خامة بمراحلها الثابتة." },
-    { id: "instant", icon: Sparkles, t: "الحساب الفوري", d: "اختر من الشريط واحصل على السعر." },
   ];
 
   return (
@@ -73,19 +72,6 @@ const Index = () => {
           <section>
             {tab === "dyehouses" && <DyehouseManager />}
             {tab === "presets" && <PresetManager />}
-            {tab === "instant" && (
-              <div className="rounded-xl border border-gold/20 bg-card/50 p-8 text-center">
-                <Sparkles className="h-10 w-10 text-gold mx-auto mb-3" />
-                <h2 className="text-xl font-bold gold-gradient-text mb-2">
-                  الحساب الفوري
-                </h2>
-                <p className="text-sm text-muted-foreground max-w-md mx-auto">
-                  استخدم الشريط بالأعلى لاختيار المصبغة والمراحل، أو اضغط زر
-                  <span className="text-gold font-semibold"> "الخامات" </span>
-                  لتطبيق خامة محفوظة والحصول على السعر النهائي مباشرة.
-                </p>
-              </div>
-            )}
           </section>
 
           <footer className="text-center mt-10 pt-6 border-t border-gold/10 text-xs text-muted-foreground">

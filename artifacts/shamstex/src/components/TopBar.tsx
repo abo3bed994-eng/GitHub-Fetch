@@ -1,5 +1,5 @@
 import { useMemo, useState, useRef } from "react";
-import { ChevronDown, X, Pin, PinOff, Sparkles, Layers3, Settings2, Minimize2 } from "lucide-react";
+import { ChevronDown, X, Pin, PinOff, Layers3, Settings2, Minimize2 } from "lucide-react";
 import { useStore, useSelection, calcTotal, useUIMode, type Preset } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
@@ -58,7 +58,6 @@ export const TopBar = () => {
       <div className="container flex items-center gap-3 py-3 max-w-full px-4">
         {/* Brand */}
         <div className="flex items-center gap-2 pl-3 border-l border-gold/20 ml-1 shrink-0">
-          <Sparkles className="h-5 w-5 text-gold" />
           <div className="leading-tight">
             <div className="text-sm font-bold gold-gradient-text">شمس تكس</div>
             <div className="text-[10px] text-muted-foreground">إدارة المراحل</div>
