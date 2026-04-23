@@ -1,5 +1,5 @@
 import { useMemo, useState, useRef } from "react";
-import { ChevronDown, X, Pin, PinOff, Layers3, Settings2, Minimize2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, X, Pin, PinOff, Layers3, Settings2, Minimize2, Building2 } from "lucide-react";
 import { useStore, useSelection, calcTotal, useUIMode, type Preset } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
@@ -8,7 +8,9 @@ import { cn } from "@/lib/utils";
 export const TopBar = () => {
   const data = useStore();
   const { sel, toggle, pickOption, set, clear } = useSelection();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [dyehousesOpen, setDyehousesOpen] = useState(false);
+  const [expandedDyehouseId, setExpandedDyehouseId] = useState<string | null>(null);
+  const dyehouseHoverTimer = useRef<number | null>(null);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [expandedPresetName, setExpandedPresetName] = useState<string | null>(null);
   const [pinned, setPinned] = useState(true);
@@ -16,6 +18,23 @@ export const TopBar = () => {
   const [popup, setPopup] = useState<{ dyehouseId: string; total: number } | null>(null);
   const popupTimer = useRef<number | null>(null);
   const [uiMode, setUIMode] = useUIMode();
+
+  const openDyehousesNow = () => {
+    if (dyehouseHoverTimer.current) window.clearTimeout(dyehouseHoverTimer.current);
+    setDyehousesOpen(true);
+  };
+  const closeDyehousesSoon = () => {
+    if (dyehouseHoverTimer.current) window.clearTimeout(dyehouseHoverTimer.current);
+    dyehouseHoverTimer.current = window.setTimeout(() => {
+      setDyehousesOpen(false);
+      setExpandedDyehouseId(null);
+    }, 180);
+  };
+
+  const selectedDyehousesCount = useMemo(
+    () => data.dyehouses.filter((d) => (sel[d.id]?.size ?? 0) > 0).length,
+    [data.dyehouses, sel],
+  );
 
   const totals = useMemo(() => {
     const map: Record<string, number> = {};
@@ -64,186 +83,263 @@ export const TopBar = () => {
           </div>
         </div>
 
-        {/* Dyehouses */}
-        <div className="flex items-center gap-2 flex-1 overflow-x-auto scrollbar-thin">
-          {data.dyehouses.length === 0 && (
+        {/* Dyehouses (single hover dropdown) */}
+        <div className="flex items-center flex-1">
+          {data.dyehouses.length === 0 ? (
             <span className="text-xs text-muted-foreground">
               لا توجد مصابغ بعد — افتح الإعدادات لإضافة مصبغة.
             </span>
-          )}
-          {data.dyehouses.map((d) => {
-            const isOpen = openId === d.id;
-            const selected = sel[d.id] ?? new Set();
-            const total = totals[d.id];
-            return (
-              <Popover
-                key={d.id}
-                open={isOpen}
-                onOpenChange={(o) => setOpenId(o ? d.id : null)}
-              >
-                <PopoverTrigger asChild>
-                  <button
-                    onMouseEnter={() => total > 0 && showPopup(d.id, total)}
-                    onMouseLeave={hidePopupSoon}
-                    className={cn(
-                      "group flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-all whitespace-nowrap",
-                      "border border-gold/20 hover:border-gold/60 hover:bg-secondary",
-                      selected.size > 0 && "bg-secondary border-gold/70 shadow-gold",
-                    )}
-                  >
-                    <span>{d.name}</span>
-                    {selected.size > 0 && (
-                      <span className="text-xs text-gold font-bold tabular-nums">
-                        {total} ج
-                      </span>
-                    )}
-                    <ChevronDown
-                      className={cn(
-                        "h-3.5 w-3.5 text-gold transition-transform",
-                        isOpen && "rotate-180",
-                      )}
-                    />
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  align="end"
-                  sideOffset={8}
-                  className="w-72 p-0 rounded-xl glass-dark border-gold/30 shadow-elegant overflow-hidden"
+          ) : (
+            <Popover open={dyehousesOpen} onOpenChange={setDyehousesOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  onMouseEnter={openDyehousesNow}
+                  onMouseLeave={closeDyehousesSoon}
+                  onClick={() => setDyehousesOpen((v) => !v)}
+                  className={cn(
+                    "shrink-0 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-all whitespace-nowrap",
+                    "border border-gold/30 hover:border-gold hover:bg-secondary",
+                    (dyehousesOpen || selectedDyehousesCount > 0) && "bg-secondary border-gold shadow-gold",
+                  )}
                 >
-                  <div className="px-3 py-2 border-b border-gold/20 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-gold">
-                      المراحل — اختر واحدة أو أكثر
+                  <Building2 className="h-4 w-4 text-gold" />
+                  <span>المصابغ</span>
+                  <span className="text-[10px] text-muted-foreground bg-black-rich/40 rounded-full px-1.5 py-0.5">
+                    {data.dyehouses.length}
+                  </span>
+                  {selectedDyehousesCount > 0 && (
+                    <span className="text-xs text-gold font-bold tabular-nums">
+                      {grandTotal} ج
                     </span>
-                    {selected.size > 0 && (
-                      <button
-                        onClick={() => {
-                          clear(d.id);
-                          setActivePreset(null);
-                        }}
-                        className="text-xs text-muted-foreground hover:text-destructive flex items-center gap-1"
-                      >
-                        <X className="h-3 w-3" /> تفريغ
-                      </button>
+                  )}
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 text-gold transition-transform",
+                      dyehousesOpen && "rotate-180",
                     )}
-                  </div>
-                  <div className="max-h-80 overflow-y-auto py-1">
-                    {d.stages.length === 0 && (d.groups ?? []).length === 0 && (
-                      <div className="px-3 py-4 text-xs text-muted-foreground text-center">
-                        لا توجد مراحل لهذه المصبغة.
-                      </div>
-                    )}
+                  />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                sideOffset={8}
+                onMouseEnter={openDyehousesNow}
+                onMouseLeave={closeDyehousesSoon}
+                onOpenAutoFocus={(e) => e.preventDefault()}
+                className="w-80 p-0 rounded-xl glass-dark border-gold/30 shadow-elegant overflow-hidden"
+              >
+                <div className="px-3 py-2 border-b border-gold/20 flex items-center justify-between">
+                  <span className="text-xs font-semibold text-gold">
+                    اختر المصبغة لعرض المراحل
+                  </span>
+                  {selectedDyehousesCount > 0 && (
+                    <button
+                      onClick={() => {
+                        data.dyehouses.forEach((d) => clear(d.id));
+                        setActivePreset(null);
+                      }}
+                      className="text-xs text-muted-foreground hover:text-destructive flex items-center gap-1"
+                    >
+                      <X className="h-3 w-3" /> تفريغ الكل
+                    </button>
+                  )}
+                </div>
 
-                    {/* المجموعات الحصرية - اختر واحد فقط */}
-                    {(d.groups ?? []).map((g) => {
-                      const optionIds = g.options.map((o) => o.id);
-                      return (
-                        <div key={g.id} className="border-b border-gold/10 last:border-b-0 py-1">
-                          <div className="px-3 py-1 text-[10px] font-semibold text-gold/80 flex items-center justify-between">
-                            <span>{g.name} — اختر واحد فقط</span>
-                            <span className="text-muted-foreground">{g.options.length} خيارات</span>
-                          </div>
-                          {g.options.map((o) => {
-                            const checked = selected.has(o.id);
-                            return (
-                              <button
-                                key={o.id}
-                                onClick={() => {
-                                  pickOption(d.id, optionIds, o.id);
-                                  const newSet = new Set(selected);
-                                  optionIds.forEach((id) => newSet.delete(id));
-                                  if (!checked) newSet.add(o.id);
-                                  showPopup(d.id, calcTotal(d, newSet));
-                                }}
-                                className={cn(
-                                  "w-full flex items-center justify-between px-3 py-2 text-sm transition-colors",
-                                  checked
-                                    ? "bg-gold/10 text-foreground"
-                                    : "hover:bg-secondary text-foreground/90",
-                                )}
-                              >
-                                <span className="flex items-center gap-2">
-                                  <span
-                                    className={cn(
-                                      "h-4 w-4 rounded-full border flex items-center justify-center transition-all",
-                                      checked ? "border-gold" : "border-gold/40",
-                                    )}
-                                  >
-                                    {checked && (
-                                      <span className="h-2 w-2 rounded-full bg-gold" />
-                                    )}
-                                  </span>
-                                  {o.name}
-                                </span>
-                                <span className="text-xs font-bold text-gold tabular-nums">
-                                  {o.price} ج
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
-                    })}
+                <div className="max-h-[28rem] overflow-y-auto py-1">
+                  {data.dyehouses.map((d) => {
+                    const selected = sel[d.id] ?? new Set();
+                    const total = totals[d.id];
+                    const isExpanded = expandedDyehouseId === d.id;
 
-                    {d.stages.map((s) => {
-                      const checked = selected.has(s.id);
-                      return (
+                    return (
+                      <div key={d.id} className="border-b border-gold/10 last:border-b-0">
                         <button
-                          key={s.id}
-                          onClick={() => {
-                            toggle(d.id, s.id);
-                            setActivePreset(null);
-                            const newSet = new Set(selected);
-                            if (checked) newSet.delete(s.id);
-                            else newSet.add(s.id);
-                            showPopup(d.id, calcTotal(d, newSet));
-                          }}
+                          onClick={() => setExpandedDyehouseId(isExpanded ? null : d.id)}
                           className={cn(
-                            "w-full flex items-center justify-between px-3 py-2 text-sm transition-colors",
-                            checked
-                              ? "bg-gold/10 text-foreground"
-                              : "hover:bg-secondary text-foreground/90",
+                            "w-full flex items-center justify-between px-3 py-2.5 text-sm transition-colors",
+                            isExpanded
+                              ? "bg-gold/10"
+                              : selected.size > 0
+                              ? "bg-gold/5 hover:bg-secondary"
+                              : "hover:bg-secondary",
                           )}
                         >
-                          <span className="flex items-center gap-2">
+                          <span className="flex items-center gap-2 text-right">
                             <span
                               className={cn(
-                                "h-4 w-4 rounded border flex items-center justify-center transition-all",
-                                checked ? "bg-gold border-gold" : "border-gold/40",
+                                "h-2 w-2 rounded-full",
+                                selected.size > 0 ? "bg-gold" : "bg-gold/30",
                               )}
-                            >
-                              {checked && (
-                                <svg
-                                  viewBox="0 0 16 16"
-                                  className="h-3 w-3 text-background"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="3"
-                                >
-                                  <path d="M3 8l3.5 3.5L13 5" strokeLinecap="round" strokeLinejoin="round" />
-                                </svg>
-                              )}
-                            </span>
-                            {s.name}
+                            />
+                            <span className="font-semibold text-foreground">{d.name}</span>
+                            {selected.size > 0 && (
+                              <span className="text-[10px] text-muted-foreground">
+                                · {selected.size} مختار
+                              </span>
+                            )}
                           </span>
-                          <span className="text-xs font-bold text-gold tabular-nums">
-                            {s.price} ج
+                          <span className="flex items-center gap-2">
+                            {selected.size > 0 && (
+                              <span className="text-sm font-extrabold text-gold tabular-nums">
+                                {total} ج
+                              </span>
+                            )}
+                            <ChevronLeft
+                              className={cn(
+                                "h-4 w-4 text-gold/70 transition-transform",
+                                isExpanded && "-rotate-90",
+                              )}
+                            />
                           </span>
                         </button>
-                      );
-                    })}
-                  </div>
-                  {selected.size > 0 && (
-                    <div className="px-3 py-2 border-t border-gold/20 flex items-center justify-between bg-black-rich/40">
-                      <span className="text-xs text-muted-foreground">الإجمالي</span>
-                      <span className="text-base font-extrabold gold-gradient-text tabular-nums">
-                        {total} جنيه
-                      </span>
-                    </div>
-                  )}
-                </PopoverContent>
-              </Popover>
-            );
-          })}
+
+                        {isExpanded && (
+                          <div className="bg-black-rich/40 border-t border-gold/10">
+                            {selected.size > 0 && (
+                              <div className="px-3 py-1.5 flex items-center justify-end">
+                                <button
+                                  onClick={() => {
+                                    clear(d.id);
+                                    setActivePreset(null);
+                                  }}
+                                  className="text-[11px] text-muted-foreground hover:text-destructive flex items-center gap-1"
+                                >
+                                  <X className="h-3 w-3" /> تفريغ
+                                </button>
+                              </div>
+                            )}
+
+                            {d.stages.length === 0 && (d.groups ?? []).length === 0 && (
+                              <div className="px-3 py-3 text-xs text-muted-foreground text-center">
+                                لا توجد مراحل لهذه المصبغة.
+                              </div>
+                            )}
+
+                            {/* المجموعات الحصرية */}
+                            {(d.groups ?? []).map((g) => {
+                              const optionIds = g.options.map((o) => o.id);
+                              return (
+                                <div
+                                  key={g.id}
+                                  className="border-b border-gold/10 last:border-b-0 py-1"
+                                >
+                                  <div className="px-3 py-1 text-[10px] font-semibold text-gold/80 flex items-center justify-between">
+                                    <span>{g.name} — اختر واحد فقط</span>
+                                    <span className="text-muted-foreground">
+                                      {g.options.length} خيارات
+                                    </span>
+                                  </div>
+                                  {g.options.map((o) => {
+                                    const checked = selected.has(o.id);
+                                    return (
+                                      <button
+                                        key={o.id}
+                                        onClick={() => {
+                                          pickOption(d.id, optionIds, o.id);
+                                          const newSet = new Set(selected);
+                                          optionIds.forEach((id) => newSet.delete(id));
+                                          if (!checked) newSet.add(o.id);
+                                          showPopup(d.id, calcTotal(d, newSet));
+                                        }}
+                                        className={cn(
+                                          "w-full flex items-center justify-between px-5 py-2 text-sm transition-colors",
+                                          checked
+                                            ? "bg-gold/10 text-foreground"
+                                            : "hover:bg-secondary text-foreground/90",
+                                        )}
+                                      >
+                                        <span className="flex items-center gap-2">
+                                          <span
+                                            className={cn(
+                                              "h-4 w-4 rounded-full border flex items-center justify-center transition-all",
+                                              checked ? "border-gold" : "border-gold/40",
+                                            )}
+                                          >
+                                            {checked && (
+                                              <span className="h-2 w-2 rounded-full bg-gold" />
+                                            )}
+                                          </span>
+                                          {o.name}
+                                        </span>
+                                        <span className="text-xs font-bold text-gold tabular-nums">
+                                          {o.price} ج
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              );
+                            })}
+
+                            {d.stages.map((s) => {
+                              const checked = selected.has(s.id);
+                              return (
+                                <button
+                                  key={s.id}
+                                  onClick={() => {
+                                    toggle(d.id, s.id);
+                                    setActivePreset(null);
+                                    const newSet = new Set(selected);
+                                    if (checked) newSet.delete(s.id);
+                                    else newSet.add(s.id);
+                                    showPopup(d.id, calcTotal(d, newSet));
+                                  }}
+                                  className={cn(
+                                    "w-full flex items-center justify-between px-5 py-2 text-sm transition-colors",
+                                    checked
+                                      ? "bg-gold/10 text-foreground"
+                                      : "hover:bg-secondary text-foreground/90",
+                                  )}
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <span
+                                      className={cn(
+                                        "h-4 w-4 rounded border flex items-center justify-center transition-all",
+                                        checked ? "bg-gold border-gold" : "border-gold/40",
+                                      )}
+                                    >
+                                      {checked && (
+                                        <svg
+                                          viewBox="0 0 16 16"
+                                          className="h-3 w-3 text-background"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="3"
+                                        >
+                                          <path
+                                            d="M3 8l3.5 3.5L13 5"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                          />
+                                        </svg>
+                                      )}
+                                    </span>
+                                    {s.name}
+                                  </span>
+                                  <span className="text-xs font-bold text-gold tabular-nums">
+                                    {s.price} ج
+                                  </span>
+                                </button>
+                              );
+                            })}
+
+                            {selected.size > 0 && (
+                              <div className="px-3 py-2 border-t border-gold/20 flex items-center justify-between bg-black-rich/60">
+                                <span className="text-xs text-muted-foreground">الإجمالي</span>
+                                <span className="text-base font-extrabold gold-gradient-text tabular-nums">
+                                  {total} جنيه
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </PopoverContent>
+            </Popover>
+          )}
         </div>
 
         {/* Presets dropdown */}
