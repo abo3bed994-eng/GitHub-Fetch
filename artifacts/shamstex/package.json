@@ -70,6 +70,7 @@
     "tailwindcss-animate": "^1.0.7",
     "vaul": "^0.9.9",
     "vite": "catalog:",
+    "vite-plugin-pwa": "^1.2.0",
     "zod": "catalog:"
   }
 }
