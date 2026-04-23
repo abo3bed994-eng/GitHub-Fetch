@@ -1,10 +1,11 @@
-const { app, BrowserWindow, globalShortcut, Menu, Tray, screen, nativeImage } = require("electron");
+const { app, BrowserWindow, globalShortcut, Menu, Tray, screen, nativeImage, ipcMain } = require("electron");
 const path = require("path");
 
 let mainWindow = null;
 let tray = null;
 
 const BAR_HEIGHT = 72;
+const EXPANDED_HEIGHT = 620;
 
 function createWindow() {
   const display = screen.getPrimaryDisplay();
@@ -16,7 +17,9 @@ function createWindow() {
     x: 0,
     y: 0,
     frame: false,
-    transparent: false,
+    transparent: true,
+    backgroundColor: "#00000000",
+    hasShadow: false,
     resizable: true,
     movable: true,
     minimizable: true,
@@ -25,11 +28,11 @@ function createWindow() {
     skipTaskbar: false,
     alwaysOnTop: true,
     title: "شمس تكس",
-    backgroundColor: "#0a0a0a",
     icon: path.join(__dirname, "icon.png"),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      preload: path.join(__dirname, "preload.js"),
     },
   });
 
@@ -44,6 +47,17 @@ function createWindow() {
     mainWindow = null;
   });
 }
+
+function setWindowHeight(height) {
+  if (!mainWindow) return;
+  const display = screen.getPrimaryDisplay();
+  const { width: screenWidth } = display.workAreaSize;
+  mainWindow.setBounds({ x: 0, y: 0, width: screenWidth, height });
+  mainWindow.setAlwaysOnTop(true, "screen-saver");
+}
+
+ipcMain.on("expand-window", () => setWindowHeight(EXPANDED_HEIGHT));
+ipcMain.on("collapse-window", () => setWindowHeight(BAR_HEIGHT));
 
 function createTray() {
   const iconPath = path.join(__dirname, "icon.png");
@@ -108,7 +122,6 @@ app.whenReady().then(() => {
     console.error("Tray failed:", e);
   }
 
-  // Toggle show/hide with Ctrl+Shift+S
   globalShortcut.register("CommandOrControl+Shift+S", () => {
     if (!mainWindow) return;
     if (mainWindow.isVisible()) mainWindow.hide();
@@ -118,7 +131,6 @@ app.whenReady().then(() => {
     }
   });
 
-  // Quit shortcut Ctrl+Q
   globalShortcut.register("CommandOrControl+Q", () => {
     app.isQuitting = true;
     app.quit();
@@ -130,7 +142,6 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => {
-  // Keep app alive in tray; user must explicitly quit
   if (process.platform !== "darwin" && app.isQuitting) {
     app.quit();
   }

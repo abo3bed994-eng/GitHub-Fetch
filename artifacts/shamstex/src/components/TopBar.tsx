@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import { ChevronDown, ChevronLeft, X, Pin, PinOff, Layers3, Settings2, Minimize2, Building2 } from "lucide-react";
 import { useStore, useSelection, calcTotal, useUIMode, type Preset } from "@/lib/store";
 import { Button } from "@/components/ui/button";
@@ -15,9 +15,17 @@ export const TopBar = () => {
   const [expandedPresetName, setExpandedPresetName] = useState<string | null>(null);
   const [pinned, setPinned] = useState(true);
   const [activePreset, setActivePreset] = useState<string | null>(null);
-  const [popup, setPopup] = useState<{ dyehouseId: string; total: number } | null>(null);
+  const [popup, setPopup] = useState<{ dyehouseId: string; total: number; presetName?: string } | null>(null);
   const popupTimer = useRef<number | null>(null);
   const [uiMode, setUIMode] = useUIMode();
+
+  // Electron: expand window so dropdowns are visible below the thin bar
+  useEffect(() => {
+    const api = (window as any).electronAPI;
+    if (!api) return;
+    if (dyehousesOpen || presetsOpen || popup) api.expandWindow();
+    else api.collapseWindow();
+  }, [dyehousesOpen, presetsOpen, popup]);
 
   const openDyehousesNow = () => {
     if (dyehouseHoverTimer.current) window.clearTimeout(dyehouseHoverTimer.current);
@@ -49,9 +57,9 @@ export const TopBar = () => {
     [totals],
   );
 
-  const showPopup = (dyehouseId: string, total: number) => {
+  const showPopup = (dyehouseId: string, total: number, presetName?: string) => {
     if (popupTimer.current) window.clearTimeout(popupTimer.current);
-    setPopup({ dyehouseId, total });
+    setPopup({ dyehouseId, total, presetName });
   };
   const hidePopupSoon = () => {
     if (popupTimer.current) window.clearTimeout(popupTimer.current);
@@ -63,7 +71,7 @@ export const TopBar = () => {
     setActivePreset(p.id);
     setPresetsOpen(false);
     const d = data.dyehouses.find((x) => x.id === p.dyehouseId);
-    showPopup(p.dyehouseId, calcTotal(d, p.stageIds));
+    showPopup(p.dyehouseId, calcTotal(d, p.stageIds), p.name);
   };
 
   return (
@@ -522,7 +530,14 @@ export const TopBar = () => {
           className="absolute top-full left-4 mt-2 px-4 py-2 rounded-lg glass-dark shadow-gold animate-fade-in whitespace-nowrap border border-gold/30"
         >
           <div className="text-[10px] text-muted-foreground">
-            {data.dyehouses.find((d) => d.id === popup.dyehouseId)?.name} · إجمالي المراحل
+            {data.dyehouses.find((d) => d.id === popup.dyehouseId)?.name}
+            {popup.presetName && (
+              <>
+                {" · "}
+                <span className="text-gold font-bold">{popup.presetName}</span>
+              </>
+            )}
+            {" · إجمالي المراحل"}
           </div>
           <div className="text-lg font-extrabold gold-gradient-text tabular-nums">
             {popup.total} جنيه
