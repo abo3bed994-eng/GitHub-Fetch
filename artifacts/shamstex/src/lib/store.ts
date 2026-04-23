@@ -7,17 +7,30 @@ export interface Stage {
   price: number;
 }
 
+export interface ExclusiveOption {
+  id: string;
+  name: string;
+  price: number;
+}
+
+export interface ExclusiveGroup {
+  id: string;
+  name: string;          // اسم المجموعة (مثل: نوع التجفيف)
+  options: ExclusiveOption[];
+}
+
 export interface Dyehouse {
   id: string;
   name: string;
   stages: Stage[];
+  groups?: ExclusiveGroup[];
 }
 
 export interface Preset {
   id: string;
   name: string;        // اسم الخامة
   dyehouseId: string;  // المصبغة المرتبطة
-  stageIds: string[];  // المراحل المختارة من تلك المصبغة
+  stageIds: string[];  // المراحل/الخيارات المختارة من تلك المصبغة
 }
 
 export interface AppData {
@@ -40,6 +53,7 @@ const seed = (): AppData => {
       { id: uid(), name: "تثبيت", price: 4 },
       { id: uid(), name: "تجفيف", price: 3 },
     ],
+    groups: [],
   };
   const d2: Dyehouse = {
     id: uid(),
@@ -49,6 +63,7 @@ const seed = (): AppData => {
       { id: uid(), name: "صباغة", price: 14 },
       { id: uid(), name: "كومباكت", price: 7 },
     ],
+    groups: [],
   };
   return {
     dyehouses: [d1, d2],
@@ -75,6 +90,8 @@ const load = (): AppData => {
     if (!raw) return seed();
     const parsed = JSON.parse(raw) as AppData;
     if (!parsed.dyehouses) return seed();
+    // ضمان وجود groups على كل مصبغة قديمة
+    parsed.dyehouses = parsed.dyehouses.map((d) => ({ ...d, groups: d.groups ?? [] }));
     return parsed;
   } catch {
     return seed();
@@ -99,7 +116,7 @@ export const store = {
 
   // Dyehouses
   addDyehouse: (name: string) => {
-    _data = { ..._data, dyehouses: [..._data.dyehouses, { id: uid(), name, stages: [] }] };
+    _data = { ..._data, dyehouses: [..._data.dyehouses, { id: uid(), name, stages: [], groups: [] }] };
     persist();
   },
   renameDyehouse: (id: string, name: string) => {
@@ -151,6 +168,119 @@ export const store = {
       presets: _data.presets.map((p) =>
         p.dyehouseId === dyehouseId
           ? { ...p, stageIds: p.stageIds.filter((sid) => sid !== stageId) }
+          : p,
+      ),
+    };
+    persist();
+  },
+
+  // Exclusive Groups
+  addGroup: (dyehouseId: string, name: string) => {
+    _data = {
+      ..._data,
+      dyehouses: _data.dyehouses.map((d) =>
+        d.id === dyehouseId
+          ? { ...d, groups: [...(d.groups ?? []), { id: uid(), name, options: [] }] }
+          : d,
+      ),
+    };
+    persist();
+  },
+  renameGroup: (dyehouseId: string, groupId: string, name: string) => {
+    _data = {
+      ..._data,
+      dyehouses: _data.dyehouses.map((d) =>
+        d.id === dyehouseId
+          ? {
+              ...d,
+              groups: (d.groups ?? []).map((g) => (g.id === groupId ? { ...g, name } : g)),
+            }
+          : d,
+      ),
+    };
+    persist();
+  },
+  deleteGroup: (dyehouseId: string, groupId: string) => {
+    const dh = _data.dyehouses.find((d) => d.id === dyehouseId);
+    const removedIds = dh?.groups?.find((g) => g.id === groupId)?.options.map((o) => o.id) ?? [];
+    _data = {
+      dyehouses: _data.dyehouses.map((d) =>
+        d.id === dyehouseId
+          ? { ...d, groups: (d.groups ?? []).filter((g) => g.id !== groupId) }
+          : d,
+      ),
+      presets: _data.presets.map((p) =>
+        p.dyehouseId === dyehouseId
+          ? { ...p, stageIds: p.stageIds.filter((sid) => !removedIds.includes(sid)) }
+          : p,
+      ),
+    };
+    persist();
+  },
+  addOption: (dyehouseId: string, groupId: string, name: string, price: number) => {
+    _data = {
+      ..._data,
+      dyehouses: _data.dyehouses.map((d) =>
+        d.id === dyehouseId
+          ? {
+              ...d,
+              groups: (d.groups ?? []).map((g) =>
+                g.id === groupId
+                  ? { ...g, options: [...g.options, { id: uid(), name, price }] }
+                  : g,
+              ),
+            }
+          : d,
+      ),
+    };
+    persist();
+  },
+  updateOption: (
+    dyehouseId: string,
+    groupId: string,
+    optionId: string,
+    name: string,
+    price: number,
+  ) => {
+    _data = {
+      ..._data,
+      dyehouses: _data.dyehouses.map((d) =>
+        d.id === dyehouseId
+          ? {
+              ...d,
+              groups: (d.groups ?? []).map((g) =>
+                g.id === groupId
+                  ? {
+                      ...g,
+                      options: g.options.map((o) =>
+                        o.id === optionId ? { ...o, name, price } : o,
+                      ),
+                    }
+                  : g,
+              ),
+            }
+          : d,
+      ),
+    };
+    persist();
+  },
+  deleteOption: (dyehouseId: string, groupId: string, optionId: string) => {
+    _data = {
+      dyehouses: _data.dyehouses.map((d) =>
+        d.id === dyehouseId
+          ? {
+              ...d,
+              groups: (d.groups ?? []).map((g) =>
+                g.id === groupId
+                  ? { ...g, options: g.options.filter((o) => o.id !== optionId) }
+                  : g,
+              ),
+            }
+          : d,
+      ),
+      presets: _data.presets.map((p) =>
+        p.dyehouseId === dyehouseId
+          ? { ...p, stageIds: p.stageIds.filter((sid) => sid !== optionId) }
           : p,
       ),
     };
@@ -232,9 +362,16 @@ export const useStore = () => {
 export const calcTotal = (dyehouse: Dyehouse | undefined, stageIds: Set<string> | string[]) => {
   if (!dyehouse) return 0;
   const set = stageIds instanceof Set ? stageIds : new Set(stageIds);
-  return dyehouse.stages
-    .filter((s) => set.has(s.id))
-    .reduce((sum, s) => sum + (Number(s.price) || 0), 0);
+  let sum = 0;
+  dyehouse.stages.forEach((s) => {
+    if (set.has(s.id)) sum += Number(s.price) || 0;
+  });
+  (dyehouse.groups ?? []).forEach((g) => {
+    g.options.forEach((o) => {
+      if (set.has(o.id)) sum += Number(o.price) || 0;
+    });
+  });
+  return sum;
 };
 
 export { uid };
@@ -242,6 +379,7 @@ export { uid };
 // Helper hook for selection state per dyehouse
 export const useSelection = () => {
   const [sel, setSel] = useState<Record<string, Set<string>>>({});
+
   const toggle = useCallback((dyehouseId: string, stageId: string) => {
     setSel((prev) => {
       const cur = new Set(prev[dyehouseId] ?? []);
@@ -250,11 +388,28 @@ export const useSelection = () => {
       return { ...prev, [dyehouseId]: cur };
     });
   }, []);
+
+  // اختيار خيار من مجموعة حصرية: يلغي بقية الخيارات داخل نفس المجموعة
+  const pickOption = useCallback(
+    (dyehouseId: string, groupOptionIds: string[], optionId: string) => {
+      setSel((prev) => {
+        const cur = new Set(prev[dyehouseId] ?? []);
+        const wasSelected = cur.has(optionId);
+        // إزالة كل خيارات المجموعة
+        groupOptionIds.forEach((id) => cur.delete(id));
+        // إذا لم يكن مختاراً سابقاً نختاره (وإذا كان مختاراً يصبح: ألغِ التحديد)
+        if (!wasSelected) cur.add(optionId);
+        return { ...prev, [dyehouseId]: cur };
+      });
+    },
+    [],
+  );
+
   const set = useCallback((dyehouseId: string, ids: string[]) => {
     setSel((prev) => ({ ...prev, [dyehouseId]: new Set(ids) }));
   }, []);
   const clear = useCallback((dyehouseId: string) => {
     setSel((prev) => ({ ...prev, [dyehouseId]: new Set() }));
   }, []);
-  return { sel, toggle, set, clear };
+  return { sel, toggle, pickOption, set, clear };
 };

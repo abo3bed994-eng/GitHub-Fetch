@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 
 export const TopBar = () => {
   const data = useStore();
-  const { sel, toggle, set, clear } = useSelection();
+  const { sel, toggle, pickOption, set, clear } = useSelection();
   const [openId, setOpenId] = useState<string | null>(null);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [expandedPresetName, setExpandedPresetName] = useState<string | null>(null);
@@ -127,11 +127,63 @@ export const TopBar = () => {
                     )}
                   </div>
                   <div className="max-h-80 overflow-y-auto py-1">
-                    {d.stages.length === 0 && (
+                    {d.stages.length === 0 && (d.groups ?? []).length === 0 && (
                       <div className="px-3 py-4 text-xs text-muted-foreground text-center">
                         لا توجد مراحل لهذه المصبغة.
                       </div>
                     )}
+
+                    {/* المجموعات الحصرية - اختر واحد فقط */}
+                    {(d.groups ?? []).map((g) => {
+                      const optionIds = g.options.map((o) => o.id);
+                      return (
+                        <div key={g.id} className="border-b border-gold/10 last:border-b-0 py-1">
+                          <div className="px-3 py-1 text-[10px] font-semibold text-gold/80 flex items-center justify-between">
+                            <span>{g.name} — اختر واحد فقط</span>
+                            <span className="text-muted-foreground">{g.options.length} خيارات</span>
+                          </div>
+                          {g.options.map((o) => {
+                            const checked = selected.has(o.id);
+                            return (
+                              <button
+                                key={o.id}
+                                onClick={() => {
+                                  pickOption(d.id, optionIds, o.id);
+                                  const newSet = new Set(selected);
+                                  optionIds.forEach((id) => newSet.delete(id));
+                                  if (!checked) newSet.add(o.id);
+                                  showPopup(d.id, calcTotal(d, newSet));
+                                }}
+                                className={cn(
+                                  "w-full flex items-center justify-between px-3 py-2 text-sm transition-colors",
+                                  checked
+                                    ? "bg-gold/10 text-foreground"
+                                    : "hover:bg-secondary text-foreground/90",
+                                )}
+                              >
+                                <span className="flex items-center gap-2">
+                                  <span
+                                    className={cn(
+                                      "h-4 w-4 rounded-full border flex items-center justify-center transition-all",
+                                      checked ? "border-gold" : "border-gold/40",
+                                    )}
+                                  >
+                                    {checked && (
+                                      <span className="h-2 w-2 rounded-full bg-gold" />
+                                    )}
+                                  </span>
+                                  {o.name}
+                                </span>
+                                <span className="text-xs font-bold text-gold tabular-nums">
+                                  {o.price} ج
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+
                     {d.stages.map((s) => {
                       const checked = selected.has(s.id);
                       return (
