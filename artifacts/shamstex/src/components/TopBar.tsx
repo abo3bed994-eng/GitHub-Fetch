@@ -1,6 +1,6 @@
 import { useMemo, useState, useRef, useEffect } from "react";
-import { ChevronDown, ChevronLeft, X, Pin, PinOff, Layers3, Settings2, Minimize2, Building2, Star, AlertCircle } from "lucide-react";
-import { useStore, useSelection, calcTotal, useUIMode, type Preset } from "@/lib/store";
+import { ChevronDown, ChevronLeft, X, Pin, PinOff, Layers3, Settings2, Minimize2, Building2, AlertCircle, Check as CheckIcon } from "lucide-react";
+import { useStore, useSelection, calcTotal, useUIMode, type Preset, type ExclusiveGroup, type Dyehouse } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -10,7 +10,6 @@ export const TopBar = () => {
   const { sel, toggle, pickOption, set, clear } = useSelection();
   const [dyehousesOpen, setDyehousesOpen] = useState(false);
   const [expandedDyehouseId, setExpandedDyehouseId] = useState<string | null>(null);
-  const dyehouseHoverTimer = useRef<number | null>(null);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [expandedPresetName, setExpandedPresetName] = useState<string | null>(null);
   const [pinned, setPinned] = useState(true);
@@ -29,18 +28,6 @@ export const TopBar = () => {
     else if (dyehousesOpen || presetsOpen || popup) api.expandWindow();
     else api.collapseWindow();
   }, [uiMode, dyehousesOpen, presetsOpen, popup]);
-
-  const openDyehousesNow = () => {
-    if (dyehouseHoverTimer.current) window.clearTimeout(dyehouseHoverTimer.current);
-    setDyehousesOpen(true);
-  };
-  const closeDyehousesSoon = () => {
-    if (dyehouseHoverTimer.current) window.clearTimeout(dyehouseHoverTimer.current);
-    dyehouseHoverTimer.current = window.setTimeout(() => {
-      setDyehousesOpen(false);
-      setExpandedDyehouseId(null);
-    }, 180);
-  };
 
   const selectedDyehousesCount = useMemo(
     () => data.dyehouses.filter((d) => (sel[d.id]?.size ?? 0) > 0).length,
@@ -74,47 +61,75 @@ export const TopBar = () => {
     popupTimer.current = window.setTimeout(() => setPopup(null), 1200);
   };
 
-  const getEssentialStages = (dyehouseId: string) => {
+  const getRequiredGroups = (dyehouseId: string): ExclusiveGroup[] => {
     const d = data.dyehouses.find((x) => x.id === dyehouseId);
-    return d?.stages.filter((s) => s.isEssential) ?? [];
+    return d?.groups ?? [];
   };
 
-  // اختيار الخامة: إذا كان للمصبغة مراحل أساسية، اطلب اختيار واحدة قبل التطبيق
+  // اختيار الخامة: إذا كان للمصبغة مجموعات حصرية، اطلب اختيار خيار من كل مجموعة
   const choosePreset = (p: Preset) => {
-    const essentials = getEssentialStages(p.dyehouseId);
-    if (essentials.length === 0) {
-      applyPresetWithEssential(p, null);
+    const groups = getRequiredGroups(p.dyehouseId);
+    if (groups.length === 0) {
+      applyPresetWithGroups(p, {});
       return;
     }
     setPendingPreset(p);
   };
 
-  const applyPresetWithEssential = (p: Preset, essentialStageId: string | null) => {
-    const stageIds = essentialStageId
-      ? [...new Set([...p.stageIds, essentialStageId])]
-      : p.stageIds;
-    set(p.dyehouseId, stageIds);
+  // selection: { groupId -> optionId }
+  const applyPresetWithGroups = (p: Preset, picks: Record<string, string>) => {
+    const d = data.dyehouses.find((x) => x.id === p.dyehouseId);
+    // ابدأ بمراحل الخامة، ثم استبعد كل خيارات المجموعات المختزنة فيها
+    const allGroupOptionIds = new Set<string>();
+    (d?.groups ?? []).forEach((g) =>
+      g.options.forEach((o) => allGroupOptionIds.add(o.id)),
+    );
+    const baseStages = p.stageIds.filter((id) => !allGroupOptionIds.has(id));
+    const groupPicks = Object.values(picks).filter(Boolean) as string[];
+    const finalStages = [...new Set([...baseStages, ...groupPicks])];
+    set(p.dyehouseId, finalStages);
     setActivePreset(p.id);
     setPendingPreset(null);
     setPresetsOpen(false);
     setExpandedPresetName(null);
-    const d = data.dyehouses.find((x) => x.id === p.dyehouseId);
-    const essName = essentialStageId
-      ? d?.stages.find((s) => s.id === essentialStageId)?.name
-      : undefined;
-    const labelName = essName ? `${p.name} · ${essName}` : p.name;
-    showPopup(p.dyehouseId, calcTotal(d, stageIds), labelName);
+    // اسم الخامة + أسماء الخيارات الأساسية المختارة
+    const pickNames = (d?.groups ?? [])
+      .map((g) => g.options.find((o) => picks[g.id] === o.id)?.name)
+      .filter(Boolean)
+      .join(" + ");
+    const labelName = pickNames ? `${p.name} · ${pickNames}` : p.name;
+    showPopup(p.dyehouseId, calcTotal(d, finalStages), labelName);
   };
 
-  // إذا أُغلقت قائمة الخامات بدون اختيار مرحلة أساسية، اعرض رسالة خطأ
+  // إذا أُغلقت قائمة الخامات بدون إكمال اختيار المجموعات، اعرض رسالة خطأ
   const handlePresetsOpenChange = (open: boolean) => {
     if (!open && pendingPreset) {
       const d = data.dyehouses.find((x) => x.id === pendingPreset.dyehouseId);
-      showError(`اختر مرحلة أساسية لخامة "${pendingPreset.name}" من مصبغة ${d?.name ?? ""}`);
+      showError(`اختر من المراحل الأساسية لخامة "${pendingPreset.name}" — مصبغة ${d?.name ?? ""}`);
       setPendingPreset(null);
     }
     setPresetsOpen(open);
     if (!open) setExpandedPresetName(null);
+  };
+
+  // التحقق من قائمة المصابغ عند الإغلاق: كل مصبغة مختارة يجب أن يكون لكل مجموعاتها خيار
+  const handleDyehousesOpenChange = (open: boolean) => {
+    if (!open) {
+      const missing: string[] = [];
+      data.dyehouses.forEach((d) => {
+        const selected = sel[d.id];
+        if (!selected || selected.size === 0) return;
+        (d.groups ?? []).forEach((g) => {
+          const hasPick = g.options.some((o) => selected.has(o.id));
+          if (!hasPick) missing.push(`${d.name} → ${g.name}`);
+        });
+      });
+      if (missing.length > 0) {
+        showError(`اختر من المراحل الأساسية: ${missing.join(" • ")}`);
+      }
+      setExpandedDyehouseId(null);
+    }
+    setDyehousesOpen(open);
   };
 
   return (
@@ -134,19 +149,17 @@ export const TopBar = () => {
           </div>
         </div>
 
-        {/* Dyehouses (single hover dropdown) */}
+        {/* Dyehouses (click dropdown) */}
         <div className="flex items-center flex-1">
           {data.dyehouses.length === 0 ? (
             <span className="text-xs text-muted-foreground">
               لا توجد مصابغ بعد — افتح الإعدادات لإضافة مصبغة.
             </span>
           ) : (
-            <Popover open={dyehousesOpen} onOpenChange={setDyehousesOpen}>
+            <Popover open={dyehousesOpen} onOpenChange={handleDyehousesOpenChange}>
               <PopoverTrigger asChild>
                 <button
-                  onMouseEnter={openDyehousesNow}
-                  onMouseLeave={closeDyehousesSoon}
-                  onClick={() => setDyehousesOpen((v) => !v)}
+                  onClick={() => handleDyehousesOpenChange(!dyehousesOpen)}
                   className={cn(
                     "shrink-0 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-all whitespace-nowrap",
                     "border border-gold/30 hover:border-gold hover:bg-secondary",
@@ -174,8 +187,6 @@ export const TopBar = () => {
               <PopoverContent
                 align="start"
                 sideOffset={8}
-                onMouseEnter={openDyehousesNow}
-                onMouseLeave={closeDyehousesSoon}
                 onOpenAutoFocus={(e) => e.preventDefault()}
                 className="w-80 p-0 rounded-xl glass-dark border-gold/30 shadow-elegant overflow-hidden"
               >
@@ -337,7 +348,6 @@ export const TopBar = () => {
                                   }}
                                   className={cn(
                                     "w-full flex items-center justify-between px-5 py-2 text-sm transition-colors",
-                                    s.isEssential && "bg-gold/5",
                                     checked
                                       ? "bg-gold/10 text-foreground"
                                       : "hover:bg-secondary text-foreground/90",
@@ -366,9 +376,6 @@ export const TopBar = () => {
                                         </svg>
                                       )}
                                     </span>
-                                    {s.isEssential && (
-                                      <Star className="h-3 w-3 text-gold fill-gold" />
-                                    )}
                                     {s.name}
                                   </span>
                                   <span className="text-xs font-bold text-gold tabular-nums">
@@ -418,11 +425,11 @@ export const TopBar = () => {
             className="w-80 p-0 rounded-xl glass-dark border-gold/30 shadow-elegant overflow-hidden"
           >
             {pendingPreset ? (
-              <EssentialPicker
+              <GroupPicker
                 preset={pendingPreset}
                 dyehouse={data.dyehouses.find((x) => x.id === pendingPreset.dyehouseId)}
-                essentials={getEssentialStages(pendingPreset.dyehouseId)}
-                onPick={(stageId) => applyPresetWithEssential(pendingPreset, stageId)}
+                groups={getRequiredGroups(pendingPreset.dyehouseId)}
+                onConfirm={(picks) => applyPresetWithGroups(pendingPreset, picks)}
                 onBack={() => setPendingPreset(null)}
               />
             ) : (
@@ -452,7 +459,7 @@ export const TopBar = () => {
                         const dh = data.dyehouses.find((x) => x.id === p.dyehouseId);
                         const tot = calcTotal(dh, p.stageIds);
                         const isActive = activePreset === p.id;
-                        const essCount = getEssentialStages(p.dyehouseId).length;
+                        const grpCount = getRequiredGroups(p.dyehouseId).length;
                         return (
                           <button
                             key={p.id}
@@ -465,13 +472,15 @@ export const TopBar = () => {
                             <span className="flex flex-col items-start text-right">
                               <span className="font-semibold text-foreground flex items-center gap-1.5">
                                 {p.name}
-                                {essCount > 0 && (
-                                  <Star className="h-3 w-3 text-gold fill-gold" />
+                                {grpCount > 0 && (
+                                  <span className="text-[9px] font-bold text-gold bg-gold/10 px-1.5 py-0.5 rounded">
+                                    أساسية
+                                  </span>
                                 )}
                               </span>
                               <span className="text-[10px] text-muted-foreground">
                                 {dh?.name ?? "—"} · {p.stageIds.length} مراحل
-                                {essCount > 0 && ` · يطلب اختيار أساسية`}
+                                {grpCount > 0 && ` · يطلب اختيار أساسية`}
                               </span>
                             </span>
                             <span className="text-sm font-extrabold text-gold tabular-nums">
@@ -510,7 +519,7 @@ export const TopBar = () => {
                                 const dh = data.dyehouses.find((x) => x.id === p.dyehouseId);
                                 const tot = calcTotal(dh, p.stageIds);
                                 const isActive = activePreset === p.id;
-                                const essCount = getEssentialStages(p.dyehouseId).length;
+                                const grpCount = getRequiredGroups(p.dyehouseId).length;
                                 return (
                                   <button
                                     key={p.id}
@@ -526,8 +535,10 @@ export const TopBar = () => {
                                       <span className="text-[10px] text-muted-foreground">
                                         · {p.stageIds.length} مراحل
                                       </span>
-                                      {essCount > 0 && (
-                                        <Star className="h-3 w-3 text-gold fill-gold" />
+                                      {grpCount > 0 && (
+                                        <span className="text-[9px] font-bold text-gold bg-gold/10 px-1 py-0.5 rounded">
+                                          أساسية
+                                        </span>
                                       )}
                                     </span>
                                     <span className="text-sm font-bold text-gold tabular-nums">
@@ -637,20 +648,30 @@ export const TopBar = () => {
   );
 };
 
-// قائمة فرعية لاختيار مرحلة أساسية (إجباري عند تطبيق الخامة)
-const EssentialPicker = ({
+// قائمة فرعية لاختيار خيار من كل مجموعة حصرية (إجباري قبل تطبيق الخامة)
+const GroupPicker = ({
   preset,
   dyehouse,
-  essentials,
-  onPick,
+  groups,
+  onConfirm,
   onBack,
 }: {
   preset: Preset;
-  dyehouse: ReturnType<typeof useStore>["dyehouses"][number] | undefined;
-  essentials: { id: string; name: string; price: number }[];
-  onPick: (stageId: string) => void;
+  dyehouse: Dyehouse | undefined;
+  groups: ExclusiveGroup[];
+  onConfirm: (picks: Record<string, string>) => void;
   onBack: () => void;
 }) => {
+  // تهيئة الاختيارات: ابحث في stageIds للخامة عن خيار مسجل لكل مجموعة
+  const initial: Record<string, string> = {};
+  groups.forEach((g) => {
+    const opt = g.options.find((o) => preset.stageIds.includes(o.id));
+    if (opt) initial[g.id] = opt.id;
+  });
+  const [picks, setPicks] = useState<Record<string, string>>(initial);
+  const allPicked = groups.every((g) => !!picks[g.id]);
+  const presetStageIdsSet = new Set(preset.stageIds);
+
   return (
     <div>
       <div className="px-3 py-2 border-b border-gold/20 flex items-center justify-between">
@@ -664,32 +685,80 @@ const EssentialPicker = ({
         <div className="text-right flex-1 mr-2">
           <div className="text-xs font-semibold text-gold">{preset.name}</div>
           <div className="text-[10px] text-muted-foreground">
-            {dyehouse?.name ?? "—"} · اختر مرحلة أساسية
+            {dyehouse?.name ?? "—"} · اختر من المراحل الأساسية
           </div>
         </div>
       </div>
       <div className="max-h-80 overflow-y-auto py-1">
-        <div className="px-3 py-1.5 text-[10px] font-bold text-gold flex items-center gap-1.5">
-          <Star className="h-3 w-3 fill-gold" />
-          المراحل الأساسية — اختر واحدة (إجباري)
-        </div>
-        {essentials.map((s) => (
-          <button
-            key={s.id}
-            onClick={() => onPick(s.id)}
-            className="w-full flex items-center justify-between px-5 py-2.5 text-sm transition-colors hover:bg-gold/15 text-foreground"
-          >
-            <span className="flex items-center gap-2">
-              <span className="h-4 w-4 rounded-full border border-gold/60 flex items-center justify-center">
-                <Star className="h-2.5 w-2.5 text-gold fill-gold" />
-              </span>
-              {s.name}
-            </span>
-            <span className="text-xs font-bold text-gold tabular-nums">
-              {s.price} ج
-            </span>
-          </button>
+        {groups.map((g) => (
+          <div key={g.id} className="border-b border-gold/10 last:border-b-0 py-1">
+            <div className="px-3 py-1.5 text-[10px] font-bold text-gold flex items-center justify-between">
+              <span>{g.name} — اختر واحدة (إجباري)</span>
+              {!picks[g.id] && (
+                <span className="text-[9px] text-destructive">مطلوب</span>
+              )}
+            </div>
+            {g.options.map((o) => {
+              const isPicked = picks[g.id] === o.id;
+              const inPreset = presetStageIdsSet.has(o.id);
+              return (
+                <button
+                  key={o.id}
+                  onClick={() =>
+                    setPicks((prev) => ({ ...prev, [g.id]: o.id }))
+                  }
+                  className={cn(
+                    "w-full flex items-center justify-between px-5 py-2 text-sm transition-colors",
+                    isPicked
+                      ? "bg-gold/15 text-foreground"
+                      : "hover:bg-secondary text-foreground/90",
+                  )}
+                >
+                  <span className="flex items-center gap-2">
+                    <span
+                      className={cn(
+                        "h-4 w-4 rounded-full border flex items-center justify-center",
+                        isPicked ? "bg-gold border-gold" : "border-gold/40",
+                      )}
+                    >
+                      {isPicked && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-background" />
+                      )}
+                    </span>
+                    <span>{o.name}</span>
+                    {inPreset && !isPicked && (
+                      <span className="text-[9px] text-muted-foreground">(محفوظ سابقاً)</span>
+                    )}
+                  </span>
+                  <span className="text-xs font-bold text-gold tabular-nums">
+                    {o.price} ج
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         ))}
+      </div>
+      <div className="px-3 py-2 border-t border-gold/20 bg-black-rich/60 flex items-center justify-between gap-2">
+        <button
+          onClick={onBack}
+          className="text-[11px] text-muted-foreground hover:text-foreground px-2 py-1"
+        >
+          إلغاء
+        </button>
+        <button
+          disabled={!allPicked}
+          onClick={() => onConfirm(picks)}
+          className={cn(
+            "flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold transition-all",
+            allPicked
+              ? "bg-gold text-background hover:bg-gold/90"
+              : "bg-secondary text-muted-foreground cursor-not-allowed",
+          )}
+        >
+          <CheckIcon className="h-3.5 w-3.5" />
+          تطبيق الخامة
+        </button>
       </div>
     </div>
   );

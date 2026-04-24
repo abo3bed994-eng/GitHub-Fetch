@@ -5,7 +5,6 @@ export interface Stage {
   id: string;
   name: string;
   price: number;
-  isEssential?: boolean;
 }
 
 export interface ExclusiveOption {
@@ -117,7 +116,19 @@ export const store = {
 
   // Dyehouses
   addDyehouse: (name: string) => {
-    _data = { ..._data, dyehouses: [..._data.dyehouses, { id: uid(), name, stages: [], groups: [] }] };
+    // انسخ المراحل والمجموعات الافتراضية من أول مصبغة موجودة (مع توليد IDs جديدة)
+    const template = _data.dyehouses[0];
+    const stages: Stage[] = template
+      ? template.stages.map((s) => ({ id: uid(), name: s.name, price: s.price }))
+      : [];
+    const groups: ExclusiveGroup[] = template
+      ? (template.groups ?? []).map((g) => ({
+          id: uid(),
+          name: g.name,
+          options: g.options.map((o) => ({ id: uid(), name: o.name, price: o.price })),
+        }))
+      : [];
+    _data = { ..._data, dyehouses: [..._data.dyehouses, { id: uid(), name, stages, groups }] };
     persist();
   },
   renameDyehouse: (id: string, name: string) => {
@@ -155,22 +166,6 @@ export const store = {
           ? {
               ...d,
               stages: d.stages.map((s) => (s.id === stageId ? { ...s, name, price } : s)),
-            }
-          : d,
-      ),
-    };
-    persist();
-  },
-  toggleStageEssential: (dyehouseId: string, stageId: string) => {
-    _data = {
-      ..._data,
-      dyehouses: _data.dyehouses.map((d) =>
-        d.id === dyehouseId
-          ? {
-              ...d,
-              stages: d.stages.map((s) =>
-                s.id === stageId ? { ...s, isEssential: !s.isEssential } : s,
-              ),
             }
           : d,
       ),

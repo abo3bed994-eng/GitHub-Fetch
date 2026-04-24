@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Pencil, Trash2, Check, X, ListTree, Star } from "lucide-react";
+import { Plus, Pencil, Trash2, Check, X, ListTree } from "lucide-react";
 import { useStore, store, type Dyehouse, type ExclusiveGroup } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -174,25 +174,8 @@ const StagesEditor = ({ dyehouse }: { dyehouse: Dyehouse }) => {
               </>
             ) : (
               <>
-                {s.isEssential && (
-                  <Star className="h-3.5 w-3.5 text-gold fill-gold shrink-0" />
-                )}
                 <span className="flex-1 font-medium">{s.name}</span>
                 <span className="text-xs font-bold text-gold tabular-nums">{s.price} ج</span>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className={cn(
-                    "h-6 w-6",
-                    s.isEssential
-                      ? "text-gold hover:text-gold/70"
-                      : "text-muted-foreground hover:text-gold",
-                  )}
-                  title={s.isEssential ? "إلغاء كمرحلة أساسية" : "تمييز كمرحلة أساسية"}
-                  onClick={() => store.toggleStageEssential(dyehouse.id, s.id)}
-                >
-                  <Star className={cn("h-3 w-3", s.isEssential && "fill-current")} />
-                </Button>
                 <Button
                   size="icon"
                   variant="ghost"
