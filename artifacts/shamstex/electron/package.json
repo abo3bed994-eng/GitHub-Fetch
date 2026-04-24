@@ -1,7 +1,7 @@
 {
   "name": "shamstex",
   "productName": "ShamsTex",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "نظام إدارة المصابغ والمراحل والخامات",
   "main": "main.js",
   "author": "Shams Tex"

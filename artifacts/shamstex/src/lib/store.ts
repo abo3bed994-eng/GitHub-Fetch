@@ -36,9 +36,17 @@ export interface Preset {
 export interface AppData {
   dyehouses: Dyehouse[];
   presets: Preset[];
+  settingsPasswordHash?: string | null;
 }
 
 const STORAGE_KEY = "shamstex_data_v1";
+
+// SHA-256 hashing لكلمة سر الإعدادات
+export const sha256 = async (str: string): Promise<string> => {
+  const buf = new TextEncoder().encode(str);
+  const hash = await crypto.subtle.digest("SHA-256", buf);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
 
 const uid = () =>
   (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36));
@@ -320,6 +328,23 @@ export const store = {
     _data = { ..._data, presets: _data.presets.filter((p) => p.id !== id) };
     persist();
   },
+
+  // كلمة سر الإعدادات
+  setSettingsPassword: async (newPw: string) => {
+    const hash = newPw ? await sha256(newPw) : null;
+    _data = { ..._data, settingsPasswordHash: hash };
+    persist();
+  },
+  clearSettingsPassword: () => {
+    _data = { ..._data, settingsPasswordHash: null };
+    persist();
+  },
+  verifySettingsPassword: async (pw: string): Promise<boolean> => {
+    const hash = _data.settingsPasswordHash;
+    if (!hash) return true;
+    const test = await sha256(pw);
+    return test === hash;
+  },
 };
 
 // UI Mode (compact bar / expanded settings)
@@ -423,5 +448,8 @@ export const useSelection = () => {
   const clear = useCallback((dyehouseId: string) => {
     setSel((prev) => ({ ...prev, [dyehouseId]: new Set() }));
   }, []);
-  return { sel, toggle, pickOption, set, clear };
+  const clearAll = useCallback(() => {
+    setSel({});
+  }, []);
+  return { sel, toggle, pickOption, set, clear, clearAll };
 };

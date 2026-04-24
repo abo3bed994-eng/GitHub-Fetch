@@ -2,11 +2,12 @@ import { useState } from "react";
 import { TopBar } from "@/components/TopBar";
 import { DyehouseManager } from "@/components/DyehouseManager";
 import { PresetManager } from "@/components/PresetManager";
-import { Settings2, Layers3 } from "lucide-react";
+import { PasswordSettings } from "@/components/PasswordSettings";
+import { Settings2, Layers3, Lock } from "lucide-react";
 import { useUIMode } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
-type Tab = "dyehouses" | "presets";
+type Tab = "dyehouses" | "presets" | "security";
 
 const Index = () => {
   const [uiMode] = useUIMode();
@@ -16,6 +17,7 @@ const Index = () => {
   const tabs: { id: Tab; icon: typeof Settings2; t: string; d: string }[] = [
     { id: "dyehouses", icon: Settings2, t: "إدارة المصابغ", d: "أضف المصابغ والمراحل وأسعارها." },
     { id: "presets", icon: Layers3, t: "إنشاء الخامات", d: "اربط كل خامة بمراحلها الثابتة." },
+    { id: "security", icon: Lock, t: "الأمان وكلمة السر", d: "احمِ الإعدادات بكلمة سر شخصية." },
   ];
 
   return (
@@ -72,6 +74,7 @@ const Index = () => {
           <section>
             {tab === "dyehouses" && <DyehouseManager />}
             {tab === "presets" && <PresetManager />}
+            {tab === "security" && <PasswordSettings />}
           </section>
 
           <footer className="text-center mt-10 pt-6 border-t border-gold/10 text-xs text-muted-foreground">

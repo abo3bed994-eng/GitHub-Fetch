@@ -1,13 +1,14 @@
 import { useMemo, useState, useRef, useEffect } from "react";
-import { ChevronDown, ChevronLeft, X, Pin, PinOff, Layers3, Settings2, Minimize2, Building2, AlertCircle, Check as CheckIcon } from "lucide-react";
-import { useStore, useSelection, calcTotal, useUIMode, type Preset, type ExclusiveGroup, type Dyehouse } from "@/lib/store";
+import { ChevronDown, ChevronLeft, X, Pin, PinOff, Layers3, Settings2, Minimize2, Building2, AlertCircle, Check as CheckIcon, Lock } from "lucide-react";
+import { useStore, useSelection, calcTotal, useUIMode, store, type Preset, type ExclusiveGroup, type Dyehouse } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 export const TopBar = () => {
   const data = useStore();
-  const { sel, toggle, pickOption, set, clear } = useSelection();
+  const { sel, toggle, pickOption, set, clear, clearAll } = useSelection();
   const [dyehousesOpen, setDyehousesOpen] = useState(false);
   const [expandedDyehouseId, setExpandedDyehouseId] = useState<string | null>(null);
   const [presetsOpen, setPresetsOpen] = useState(false);
@@ -19,15 +20,51 @@ export const TopBar = () => {
   const [uiMode, setUIMode] = useUIMode();
   // Pending essential pick when applying a preset (fabric)
   const [pendingPreset, setPendingPreset] = useState<Preset | null>(null);
+  // قفل الإعدادات بكلمة سر
+  const [pwPrompt, setPwPrompt] = useState(false);
+  const [pwInput, setPwInput] = useState("");
+  const [pwError, setPwError] = useState("");
 
   // Electron: expand window so dropdowns are visible below the thin bar
   useEffect(() => {
     const api = (window as any).electronAPI;
     if (!api) return;
     if (uiMode === "expanded") api.maximizeWindow();
-    else if (dyehousesOpen || presetsOpen || popup) api.expandWindow();
+    else if (dyehousesOpen || presetsOpen || popup || pwPrompt || hasAnySelection()) api.expandWindow();
     else api.collapseWindow();
-  }, [uiMode, dyehousesOpen, presetsOpen, popup]);
+  }, [uiMode, dyehousesOpen, presetsOpen, popup, pwPrompt, sel]);
+
+  function hasAnySelection() {
+    return Object.values(sel).some((s) => s.size > 0);
+  }
+
+  // فتح الإعدادات: تحقق من كلمة السر إن وُجدت
+  const requestSettings = () => {
+    if (uiMode === "expanded") {
+      setUIMode("compact");
+      return;
+    }
+    if (data.settingsPasswordHash) {
+      setPwInput("");
+      setPwError("");
+      setPwPrompt(true);
+    } else {
+      setUIMode("expanded");
+    }
+  };
+
+  const submitPassword = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const ok = await store.verifySettingsPassword(pwInput);
+    if (ok) {
+      setPwPrompt(false);
+      setPwInput("");
+      setPwError("");
+      setUIMode("expanded");
+    } else {
+      setPwError("كلمة السر غير صحيحة");
+    }
+  };
 
   const selectedDyehousesCount = useMemo(
     () => data.dyehouses.filter((d) => (sel[d.id]?.size ?? 0) > 0).length,
@@ -77,9 +114,9 @@ export const TopBar = () => {
   };
 
   // selection: { groupId -> optionId }
+  // تطبيق الخامة: لا تُغلق القائمة تلقائياً — اترك المستخدم يرى النتيجة في شريط المنتصف
   const applyPresetWithGroups = (p: Preset, picks: Record<string, string>) => {
     const d = data.dyehouses.find((x) => x.id === p.dyehouseId);
-    // ابدأ بمراحل الخامة، ثم استبعد كل خيارات المجموعات المختزنة فيها
     const allGroupOptionIds = new Set<string>();
     (d?.groups ?? []).forEach((g) =>
       g.options.forEach((o) => allGroupOptionIds.add(o.id)),
@@ -90,18 +127,11 @@ export const TopBar = () => {
     set(p.dyehouseId, finalStages);
     setActivePreset(p.id);
     setPendingPreset(null);
-    setPresetsOpen(false);
     setExpandedPresetName(null);
-    // اسم الخامة + أسماء الخيارات الأساسية المختارة
-    const pickNames = (d?.groups ?? [])
-      .map((g) => g.options.find((o) => picks[g.id] === o.id)?.name)
-      .filter(Boolean)
-      .join(" + ");
-    const labelName = pickNames ? `${p.name} · ${pickNames}` : p.name;
-    showPopup(p.dyehouseId, calcTotal(d, finalStages), labelName);
+    // أبقِ القائمة مفتوحة كي يرى المستخدم التطبيق في الشريط، يقفلها بنفسه ويُفرَّغ كل شيء
   };
 
-  // إذا أُغلقت قائمة الخامات بدون إكمال اختيار المجموعات، اعرض رسالة خطأ
+  // إذا أُغلقت قائمة الخامات: تحقق من المعلق + أفرغ كل شيء دائماً
   const handlePresetsOpenChange = (open: boolean) => {
     if (!open && pendingPreset) {
       const d = data.dyehouses.find((x) => x.id === pendingPreset.dyehouseId);
@@ -109,27 +139,22 @@ export const TopBar = () => {
       setPendingPreset(null);
     }
     setPresetsOpen(open);
-    if (!open) setExpandedPresetName(null);
+    if (!open) {
+      setExpandedPresetName(null);
+      // أفرغ كل التحديدات عند قفل القائمة
+      clearAll();
+      setActivePreset(null);
+    }
   };
 
-  // التحقق من قائمة المصابغ عند الإغلاق: كل مصبغة مختارة يجب أن يكون لكل مجموعاتها خيار
+  // قائمة المصابغ: أفرغ كل التحديدات عند الإغلاق دائماً
   const handleDyehousesOpenChange = (open: boolean) => {
-    if (!open) {
-      const missing: string[] = [];
-      data.dyehouses.forEach((d) => {
-        const selected = sel[d.id];
-        if (!selected || selected.size === 0) return;
-        (d.groups ?? []).forEach((g) => {
-          const hasPick = g.options.some((o) => selected.has(o.id));
-          if (!hasPick) missing.push(`${d.name} → ${g.name}`);
-        });
-      });
-      if (missing.length > 0) {
-        showError(`اختر من المراحل الأساسية: ${missing.join(" • ")}`);
-      }
-      setExpandedDyehouseId(null);
-    }
     setDyehousesOpen(open);
+    if (!open) {
+      setExpandedDyehouseId(null);
+      clearAll();
+      setActivePreset(null);
+    }
   };
 
   return (
@@ -150,7 +175,7 @@ export const TopBar = () => {
         </div>
 
         {/* Dyehouses (click dropdown) */}
-        <div className="flex items-center flex-1">
+        <div className="flex items-center shrink-0">
           {data.dyehouses.length === 0 ? (
             <span className="text-xs text-muted-foreground">
               لا توجد مصابغ بعد — افتح الإعدادات لإضافة مصبغة.
@@ -404,6 +429,69 @@ export const TopBar = () => {
           )}
         </div>
 
+        {/* Middle live selection strip — يعرض المراحل المختارة بأسعارها */}
+        <div className="flex-1 min-w-0 flex items-center gap-2 overflow-x-auto scrollbar-hide px-1">
+          {data.dyehouses.map((d) => {
+            const stagesSet = sel[d.id];
+            if (!stagesSet || stagesSet.size === 0) return null;
+            const items: { name: string; price: number; isEss?: boolean }[] = [];
+            stagesSet.forEach((id) => {
+              const stage = d.stages.find((s) => s.id === id);
+              if (stage) {
+                items.push({ name: stage.name, price: stage.price });
+                return;
+              }
+              for (const g of d.groups ?? []) {
+                const opt = g.options.find((o) => o.id === id);
+                if (opt) {
+                  items.push({ name: opt.name, price: opt.price, isEss: true });
+                  return;
+                }
+              }
+            });
+            const total = calcTotal(d, stagesSet);
+            const presetForThis =
+              activePreset && data.presets.find((p) => p.id === activePreset && p.dyehouseId === d.id);
+            return (
+              <div
+                key={d.id}
+                className="shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black-rich/60 border border-gold/30"
+              >
+                <Building2 className="h-3.5 w-3.5 text-gold" />
+                <span className="text-[11px] font-bold text-gold">{d.name}</span>
+                {presetForThis && (
+                  <span className="text-[10px] text-foreground bg-gold/15 border border-gold/30 rounded px-1.5 py-0.5 font-bold">
+                    {presetForThis.name}
+                  </span>
+                )}
+                <span className="text-[10px] text-muted-foreground">·</span>
+                {items.map((s, i) => (
+                  <span
+                    key={i}
+                    className={cn(
+                      "text-[10px] rounded px-1.5 py-0.5 whitespace-nowrap flex items-center gap-1",
+                      s.isEss
+                        ? "bg-gold/10 text-foreground border border-gold/30"
+                        : "bg-secondary/60 text-foreground/90",
+                    )}
+                  >
+                    {s.name}
+                    <span className="text-gold font-bold tabular-nums">{s.price}ج</span>
+                  </span>
+                ))}
+                <span className="text-[11px] font-extrabold gold-gradient-text tabular-nums whitespace-nowrap mr-1">
+                  = {total} ج
+                </span>
+              </div>
+            );
+          })}
+          {!hasAnySelection() && (dyehousesOpen || presetsOpen) && (
+            <span className="text-[11px] text-muted-foreground">
+              اختر المراحل أو خامة لعرض النتيجة هنا
+            </span>
+          )}
+        </div>
+
         {/* Presets dropdown */}
         <Popover open={presetsOpen} onOpenChange={handlePresetsOpenChange}>
           <PopoverTrigger asChild>
@@ -592,17 +680,20 @@ export const TopBar = () => {
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => setUIMode(uiMode === "compact" ? "expanded" : "compact")}
-            className={cn("h-8 w-8", uiMode === "expanded" ? "text-gold" : "text-muted-foreground hover:text-gold")}
-            title={uiMode === "compact" ? "فتح الإعدادات" : "تصغير إلى شريط"}
+            onClick={requestSettings}
+            className={cn("h-8 w-8 relative", uiMode === "expanded" ? "text-gold" : "text-muted-foreground hover:text-gold")}
+            title={uiMode === "compact" ? (data.settingsPasswordHash ? "فتح الإعدادات (يحتاج كلمة سر)" : "فتح الإعدادات") : "تصغير إلى شريط"}
           >
             {uiMode === "compact" ? <Settings2 className="h-4 w-4" /> : <Minimize2 className="h-4 w-4" />}
+            {uiMode === "compact" && data.settingsPasswordHash && (
+              <Lock className="h-2.5 w-2.5 absolute -top-0.5 -right-0.5 text-gold" />
+            )}
           </Button>
         </div>
       </div>
 
-      {/* Floating popup with total (positioned under the bar near selected dyehouse) */}
-      {popup && !dyehousesOpen && !presetsOpen && (popup.errorMessage || popup.total > 0) && (
+      {/* Floating popup — للأخطاء فقط (التحديد العادي يظهر في شريط المنتصف) */}
+      {popup && popup.errorMessage && (
         <div
           onMouseEnter={() => {
             if (popupTimer.current) window.clearTimeout(popupTimer.current);
@@ -615,33 +706,80 @@ export const TopBar = () => {
               : "border-gold/30 shadow-gold",
           )}
         >
-          {popup.errorMessage ? (
-            <div className="flex items-center gap-2">
-              <AlertCircle className="h-5 w-5 text-destructive shrink-0" />
-              <div>
-                <div className="text-[10px] text-destructive font-bold">تنبيه</div>
-                <div className="text-sm font-bold text-foreground">
-                  {popup.errorMessage}
-                </div>
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-5 w-5 text-destructive shrink-0" />
+            <div>
+              <div className="text-[10px] text-destructive font-bold">تنبيه</div>
+              <div className="text-sm font-bold text-foreground">
+                {popup.errorMessage}
               </div>
             </div>
-          ) : (
-            <>
-              <div className="text-[10px] text-muted-foreground">
-                {data.dyehouses.find((d) => d.id === popup.dyehouseId)?.name}
-                {popup.presetName && (
-                  <>
-                    {" · "}
-                    <span className="text-gold font-bold">{popup.presetName}</span>
-                  </>
-                )}
-                {" · إجمالي المراحل"}
+          </div>
+        </div>
+      )}
+
+      {/* Password prompt modal */}
+      {pwPrompt && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setPwPrompt(false);
+              setPwInput("");
+              setPwError("");
+            }
+          }}
+        >
+          <form
+            onSubmit={submitPassword}
+            className="bg-card border-2 border-gold/40 rounded-2xl p-6 w-[360px] max-w-[90vw] shadow-elegant"
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div className="h-10 w-10 rounded-full bg-gold/20 flex items-center justify-center">
+                <Lock className="h-5 w-5 text-gold" />
               </div>
-              <div className="text-lg font-extrabold gold-gradient-text tabular-nums">
-                {popup.total} جنيه
+              <div>
+                <div className="text-sm font-extrabold gold-gradient-text">الإعدادات محمية</div>
+                <div className="text-[11px] text-muted-foreground">أدخل كلمة السر للمتابعة</div>
               </div>
-            </>
-          )}
+            </div>
+            <Input
+              type="password"
+              autoFocus
+              value={pwInput}
+              onChange={(e) => {
+                setPwInput(e.target.value);
+                setPwError("");
+              }}
+              placeholder="كلمة السر"
+              className="text-center tracking-widest mb-2"
+            />
+            {pwError && (
+              <div className="text-[11px] text-destructive font-bold text-center mb-2">
+                {pwError}
+              </div>
+            )}
+            <div className="flex items-center gap-2 mt-3">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                onClick={() => {
+                  setPwPrompt(false);
+                  setPwInput("");
+                  setPwError("");
+                }}
+              >
+                إلغاء
+              </Button>
+              <Button
+                type="submit"
+                className="flex-1 bg-gradient-gold text-primary-foreground hover:opacity-90"
+              >
+                دخول
+              </Button>
+            </div>
+          </form>
         </div>
       )}
     </div>
