@@ -5,6 +5,7 @@ export interface Stage {
   id: string;
   name: string;
   price: number;
+  isEssential?: boolean;
 }
 
 export interface ExclusiveOption {
@@ -154,6 +155,22 @@ export const store = {
           ? {
               ...d,
               stages: d.stages.map((s) => (s.id === stageId ? { ...s, name, price } : s)),
+            }
+          : d,
+      ),
+    };
+    persist();
+  },
+  toggleStageEssential: (dyehouseId: string, stageId: string) => {
+    _data = {
+      ..._data,
+      dyehouses: _data.dyehouses.map((d) =>
+        d.id === dyehouseId
+          ? {
+              ...d,
+              stages: d.stages.map((s) =>
+                s.id === stageId ? { ...s, isEssential: !s.isEssential } : s,
+              ),
             }
           : d,
       ),

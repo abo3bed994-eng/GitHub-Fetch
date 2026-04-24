@@ -58,6 +58,14 @@ function setWindowHeight(height) {
 
 ipcMain.on("expand-window", () => setWindowHeight(EXPANDED_HEIGHT));
 ipcMain.on("collapse-window", () => setWindowHeight(BAR_HEIGHT));
+ipcMain.on("maximize-window", () => {
+  if (!mainWindow) return;
+  const display = screen.getPrimaryDisplay();
+  const { width, height } = display.workAreaSize;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  mainWindow.setBounds({ x: 0, y: 0, width, height });
+  mainWindow.setAlwaysOnTop(true, "screen-saver");
+});
 
 function createTray() {
   const iconPath = path.join(__dirname, "icon.png");
